@@ -81,7 +81,7 @@ test('all places failing sends SERVICE_FAILURE instead of hanging on "Loading"',
   await helper.getOpeningHours(instance)
   expect(helper.sent).toEqual([{
     notification: 'SERVICE_FAILURE',
-    payload: { identifier: 'module_1', message: 'Google Places API: Places API (New) 403: API not enabled' }
+    payload: { identifier: 'module_1', message: 'Places API (New) 403: API not enabled' }
   }])
 })
 
@@ -222,5 +222,65 @@ describe('after a failed fetch', () => {
     resolveFetch({ place_id: 'a', name: 'A' })
     await pending
     expect(helper.sent).toEqual([])
+  })
+})
+
+describe('own hours and OpenStreetMap places', () => {
+  const osm = require('../osm.js')
+  let fetchOsm
+  beforeEach(() => { fetchOsm = jest.spyOn(osm, 'fetchOsmPlace') })
+  afterEach(() => fetchOsm.mockRestore())
+
+  test('own hours need no API call and keep the config order', async () => {
+    placesApi.fetchPlaceNew.mockImplementation(async (id) => ({ place_id: id, name: 'Name ' + id, opening_hours: undefined }))
+    const periods = [{ open: { day: 1, time: '0900' }, close: { day: 1, time: '1700' } }]
+    const { helper, instance } = createInstance({
+      places: [
+        { name: 'Bakery', hours: 'Sa 10:00-14:00', utcOffsetMinutes: 120 },
+        'a',
+        { name: 'Periods', opening_hours: { periods } },
+        { name: 'Broken', hours: 'Mo sunrise-sunset' },
+        { name: 'Empty' }
+      ]
+    })
+    await helper.getOpeningHours(instance)
+
+    expect(placesApi.fetchPlaceNew).toHaveBeenCalledTimes(1)
+    const places = helper.sent[0].payload.places
+    expect(helper.sent[0].notification).toBe('PLACES_UPDATE')
+    expect(places.map(p => p.name)).toEqual(['Bakery', 'Name a', 'Periods', 'Broken', 'Empty'])
+    expect(places[0]).toMatchObject({ place_id: 'custom:0', utc_offset_minutes: 120 })
+    expect(places[0].opening_hours.periods).toEqual([{ open: { day: 6, time: '1000' }, close: { day: 6, time: '1400' } }])
+    expect(places[2].opening_hours.periods).toBe(periods)
+    expect(places[3].opening_hours).toBeUndefined()
+    expect(places[4].opening_hours).toBeUndefined()
+    // Unusable own hours are a config problem, not a failed fetch: no retry.
+    expect(instance.retryTimer).toBeUndefined()
+  })
+
+  test('OpenStreetMap places are fetched from OSM, with the config name as alias', async () => {
+    fetchOsm.mockImplementation(async (id) => ({ place_id: 'osm:' + id, name: 'OSM name', opening_hours: undefined }))
+    const { helper, instance } = createInstance({ places: [{ osm: 'node/1' }, { osm: 'way/2', name: 'My alias' }] })
+    await helper.getOpeningHours(instance)
+
+    expect(fetchOsm.mock.calls.map(call => call[0])).toEqual(['node/1', 'way/2'])
+    expect(placesApi.fetchPlaceNew).not.toHaveBeenCalled()
+    expect(helper.sent[0].payload.places.map(p => [p.place_id, p.name, p.alias])).toEqual([
+      ['osm:node/1', 'OSM name', undefined],
+      ['osm:way/2', 'OSM name', 'My alias']
+    ])
+  })
+
+  test('a failed OSM fetch keeps the last known hours and retries', async () => {
+    jest.useFakeTimers()
+    fetchOsm.mockResolvedValueOnce({ place_id: 'osm:node/1', name: 'Bakery', opening_hours: { periods: [] } })
+    const { helper, instance } = createInstance({ places: [{ osm: 'node/1' }, { name: 'Own', hours: '24/7' }] })
+    await helper.getOpeningHours(instance)
+    fetchOsm.mockRejectedValueOnce(new Error('OpenStreetMap 503'))
+    await helper.getOpeningHours(instance)
+
+    expect(helper.sent[1].notification).toBe('PLACES_UPDATE')
+    expect(helper.sent[1].payload.places[0].name).toBe('Bakery')
+    expect(instance.retryTimer).toBeDefined()
   })
 })

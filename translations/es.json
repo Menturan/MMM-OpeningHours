@@ -13,5 +13,6 @@
   "NOT_AVAILABLE": "N/D",
   "ALWAYS_OPEN": "Siempre abierto",
   "TODAY": "Hoy",
-  "ALL_CLOSED": "Todo está cerrado"
+  "ALL_CLOSED": "Todo está cerrado",
+  "ALL_DAY": "Abierto todo el día"
 }

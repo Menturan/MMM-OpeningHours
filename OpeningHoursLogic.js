@@ -132,6 +132,28 @@ function getTodaysIntervals (periods, currentTime, utcOffsetMinutes) {
     (i.open.isBefore(dayStart) && !now.isBefore(i.open) && now.isBefore(i.close)))
 }
 
+/*
+ * The hours for today and the six days after it: [{ day, allDay, intervals }].
+ * `day` is the start of the day in the place's time. An interval is listed on
+ * the day it opens. `allDay` is true when the place is open the whole day.
+ * Returns undefined if the periods are unusable.
+ */
+function getWeekIntervals (periods, currentTime, utcOffsetMinutes) {
+  const { now, intervals } = intervalsFor(periods, currentTime, utcOffsetMinutes)
+  if (intervals.length === 0) return undefined
+  const week = []
+  for (let n = 0; n < 7; n++) {
+    const dayStart = now.clone().startOf('day').add(n, 'days')
+    const dayEnd = dayStart.clone().add(1, 'day')
+    week.push({
+      day: dayStart,
+      allDay: intervals.some(i => !i.open.isAfter(dayStart) && !i.close.isBefore(dayEnd)),
+      intervals: intervals.filter(i => !i.open.isBefore(dayStart) && i.open.isBefore(dayEnd))
+    })
+  }
+  return week
+}
+
 if (isServerSide) {
-  module.exports = { getOpeningState, getTodaysIntervals, placeTime }
+  module.exports = { getOpeningState, getTodaysIntervals, getWeekIntervals, placeTime }
 }

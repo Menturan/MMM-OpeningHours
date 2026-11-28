@@ -20,3 +20,12 @@
 .MMM-OpeningHours-closing-soon {
   color: orange;
 }
+
+.MMM-OpeningHours-week td:first-child {
+  padding-right: 8px;
+  text-align: left;
+}
+
+.MMM-OpeningHours-week td:last-child {
+  text-align: right;
+}

@@ -3,15 +3,31 @@
 [![GitHub License](https://img.shields.io/github/license/Menturan/MMM-OpeningHours.svg?style=flat-square)](LICENSE)
 [![Say Thanks!](https://img.shields.io/badge/Say%20Thanks-!-1EAEDB.svg?style=flat-square)](https://saythanks.io/to/Menturan)
 
-MagicMirror module that displays places' opening hours.
-Relies on the [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service/op-overview).
+MagicMirror module that displays places' opening hours. The hours can come from three sources, which you can mix:
+
+- [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service/op-overview). Needs an API key and billing.
+- [OpenStreetMap](#openstreetmap-places). Free, no key.
+- [Your own hours](#own-hours), written in the config. No network at all.
 
 ## Screenshot
 ![Screenshot](screenshot.png)
 
+## Step by step
+
+1. [Install](#install) the module.
+2. Decide where the hours come from. For Google places, [create an API key](#prerequisite-google-api-key) and
+   [find the place IDs](#find-places-id). For OpenStreetMap places, [find the element IDs](#openstreetmap-places).
+   For anything else, [write the hours yourself](#own-hours).
+3. Add the module to `~/MagicMirror/config/config.js`, inside the `modules: [ ... ]` list. Start from the
+   [example config](#example-config).
+4. Restart MagicMirror.
+
+If the module shows an error or "N/A", set `debug: true` and look at the MagicMirror log (`pm2 logs`, or the terminal
+you started it from). The log names the place and the reason.
+
 ## Prerequisite: Google API key
 
-You need a Google Cloud API key with **Places API (New)** enabled.
+Only needed for Google places. You need a Google Cloud API key with **Places API (New)** enabled.
 
 Google has moved the old Places API into legacy status, and **new Google Cloud projects can no longer enable
 "Places API" (Legacy)**. If you create a project today you must use Places API (New). This module uses it by default.
@@ -70,9 +86,9 @@ Place IDs work the same in the legacy and the new API, so existing configs keep 
 
 | Key          | Value             | Required | Default           | Description                                                                                                                                                                                             |
 |--------------|-------------------|----------|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| googleApiKey | _string_          | Yes      | N/A               | Your Google API key with Places API (New) enabled. [See above.](#prerequisite-google-api-key)                                                                                                                                                                           |
-| places       | [See below.](#places-config)        | Yes      | N/A               | List of place ids. [See above.](#find-places-id)                                                                                                                                                        |
-| scheduleTime | _milliseconds_    | No       | 86400000 (24h)    | Time between fetching place data from Google.                                                                                                                                                           |
+| googleApiKey | _string_          | For Google places | N/A               | Your Google API key with Places API (New) enabled. [See above.](#prerequisite-google-api-key)                                                                                                                                                                           |
+| places       | [See below.](#places-config)        | Yes      | N/A               | List of places. [See below.](#places-config)                                                                                                                                                            |
+| scheduleTime | _milliseconds_    | No       | 86400000 (24h)    | Time between fetching place data.                                                                                                                                                                       |
 | timeFormat   | _number_          | No       | config.timeFormat | 24h, 12h. If not specified, uses same as parent config.                                                                                                                                                 |
 | language     | _ISO 639-1  code_ | No       | config.language   | Changes the translation. Time and date is still locale. Two letter country code. [ISO 639-1 code](https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes). If not specified, uses same as parent config. |
 | hideClosed   | _boolean_         | No       | false             | Hide places that are closed right now. Places that are always open or have no hours are still shown. |
@@ -87,6 +103,46 @@ Places are provided as a list `[]`. Example - `["place_id_1", "place_id_2", "pla
 
 If you would like to use an alias for a place you put the place id and the alias in a list with the **place id first**. Example - `["place_id_1", ["place_id_2", "Place 2"], "place_id_3"]`.
 
+#### OpenStreetMap places
+
+Use `{ osm: "node/123456" }` to read the name and the `opening_hours` tag of an [OpenStreetMap](https://www.openstreetmap.org/)
+element. No API key is needed. To find the ID, search for the place on openstreetmap.org, right-click it and pick
+*Query features*, then open the element. The ID is the end of the page address, e.g.
+`openstreetmap.org/node/123456` gives `node/123456`. Ways and relations work too (`way/...`, `relation/...`).
+
+Add `name` to show your own name instead: `{ osm: "node/123456", name: "Bakery" }`.
+
+The module understands the weekly part of the [opening_hours syntax](https://wiki.openstreetmap.org/wiki/Key:opening_hours),
+such as `Mo-Fr 09:00-12:00,13:00-17:00; Sa 10:00-14:00; Su off` and `24/7`. Public and school holiday rules (`PH`, `SH`)
+are ignored, so the normal hours are shown on holidays. A place whose hours use anything else (months, dates,
+week numbers, sunrise/sunset) is shown as "N/A", and the log says which value was not understood.
+
+OpenStreetMap has no time zone data, so these places use the mirror's time zone unless you set `utcOffsetMinutes`.
+Hours are read once per `scheduleTime`. Please keep the default of once a day: the OpenStreetMap API is a free, shared service.
+
+#### Own hours
+
+Write the hours in the config for places that are not on Google or OpenStreetMap, or to avoid the API altogether.
+`hours` uses the same opening_hours syntax as above:
+
+```js
+places: [
+    { name: "Bakery", hours: "Mo-Fr 07:00-18:00; Sa 08:00-14:00" },
+    { name: "Recycling centre", hours: "Tu,Th 16:00-19:00; Sa 09:00-13:00" },
+    { name: "Gas station", hours: "24/7" }
+]
+```
+
+You can also give Google-style periods (`day` 0 is Sunday, `time` is `HHmm`):
+
+```js
+{ name: "Bakery", opening_hours: { periods: [
+    { open: { day: 1, time: "0700" }, close: { day: 1, time: "1800" } }
+] } }
+```
+
+Set `utcOffsetMinutes` (e.g. `60`) on a place in another time zone to show its hours in its own time.
+
 #### Styling
 
 | Key           | Value     | Required | Default | Description                                                           |
@@ -95,6 +151,7 @@ If you would like to use an alias for a place you put the place id and the alias
 | textAlign     | _string_  | No       | center  | Table text alignment. Possible values: left, right, center.           |
 | size          | _string_  | No       | small   | Size of table. Possible values: xsmall, small, medium. large, xlarge. |
 | showTodaysHours | _boolean_ | No    | false   | Add a row with all of today's hours, e.g. "Today: 09:00–12:00, 13:00–18:00". |
+| showWeek      | _boolean_ | No       | false   | List the hours for today and the next six days, one row per day. |
 | closingSoonMinutes | _number_ | No   | 30      | Show "Open" in orange this many minutes before closing. `0` turns it off. |
 
 Colors and spacing come from `MMM-OpeningHours.css`. Override the classes `MMM-OpeningHours-open`,
@@ -113,7 +170,12 @@ Places in another time zone show their own local times. The module gets each pla
     header: "Opening hours",
     config: {
         googleApiKey: "XXXXXXXXXXXXXX",
-        places: ["xxxxxxxx", ["yyyyyyyy", "Alias y"]],
+        places: [
+            "xxxxxxxx",                                    // Google place ID
+            ["yyyyyyyy", "Alias y"],                       // Google place ID with your own name
+            { osm: "node/123456" },                        // OpenStreetMap
+            { name: "Bakery", hours: "Mo-Fr 07:00-18:00" } // your own hours
+        ],
         styling: {
           size: 'small'
         }
