@@ -9,8 +9,28 @@ MagicMirror module that displays places' opening hours. The hours can come from 
 - [OpenStreetMap](#openstreetmap-places). Free, no key.
 - [Your own hours](#own-hours), written in the config. No network at all.
 
-## Screenshot
+## Screenshots
 ![Screenshot](screenshot.png)
+
+OpenStreetMap places and own hours in one list, without a Google API key:
+
+![OpenStreetMap places and own hours](screenshots/sources.png)
+
+```js
+places: [
+    { osm: "node/470495634" },
+    { osm: "node/436371925", name: "NK" },
+    { osm: "node/444777111" },
+    { name: "Bakery", hours: "Mo-Fr 07:00-18:00; Sa 08:00-14:00" },
+    { name: "Recycling centre", hours: "Tu,Th 16:00-19:00; Sa 09:00-13:00" },
+    { name: "Gas station", hours: "24/7" }
+],
+styling: { textAlign: "left" }
+```
+
+The week view, `styling: { showWeek: true }`:
+
+![Week view](screenshots/week.png)
 
 ## Step by step
 
@@ -151,7 +171,7 @@ Set `utcOffsetMinutes` (e.g. `60`) on a place in another time zone to show its h
 | textAlign     | _string_  | No       | center  | Table text alignment. Possible values: left, right, center.           |
 | size          | _string_  | No       | small   | Size of table. Possible values: xsmall, small, medium. large, xlarge. |
 | showTodaysHours | _boolean_ | No    | false   | Add a row with all of today's hours, e.g. "Today: 09:00–12:00, 13:00–18:00". |
-| showWeek      | _boolean_ | No       | false   | List the hours for today and the next six days, one row per day. |
+| showWeek      | _boolean_ | No       | false   | List the hours for today and the next six days, one row per day. It adds seven rows per place, so it suits an instance with a few places. |
 | closingSoonMinutes | _number_ | No   | 30      | Show "Open" in orange this many minutes before closing. `0` turns it off. |
 
 Colors and spacing come from `MMM-OpeningHours.css`. Override the classes `MMM-OpeningHours-open`,
