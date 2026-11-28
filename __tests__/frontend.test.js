@@ -222,3 +222,58 @@ test('a place in another time zone shows its own local times', () => {
   // 09:00 UTC is 18:00 in the shop: closed until tomorrow 09:00 shop time.
   expect(render([place], {}, '2019-06-04T09:00')).toEqual([['Tokyo shop', 'ClosedOpens tomorrow 09:00']])
 })
+
+test('showWeek lists the hours for today and the six days after it', () => {
+  const place = weekly('Shop', [1, '0900', 1, '1700'], [2, '0900', 2, '1200'], [2, '1300', 2, '1700'], [5, '1800', 6, '0200'])
+  const dom = render([place], { styling: { showWeek: true } }, '2019-06-04T10:00', true)
+  const week = [...dom.querySelectorAll('tr.MMM-OpeningHours-week')].map(tr => [tr.cells[0].textContent, tr.cells[1].textContent])
+  expect(week).toEqual([
+    ['Tue', '09:00–12:00, 13:00–17:00'],
+    ['Wed', 'Closed'],
+    ['Thu', 'Closed'],
+    ['Fri', '18:00–02:00'],
+    ['Sat', 'Closed'],
+    ['Sun', 'Closed'],
+    ['Mon', '09:00–17:00']
+  ])
+  expect(dom.querySelectorAll('tr.MMM-OpeningHours-week-today')).toHaveLength(1)
+})
+
+test('showWeek marks days that are open around the clock', () => {
+  const place = weekly('Shop', [3, '0000', 5, '0000'])
+  const dom = render([place], { styling: { showWeek: true } }, '2019-06-04T10:00', true)
+  const week = [...dom.querySelectorAll('tr.MMM-OpeningHours-week')].map(tr => tr.cells[1].textContent)
+  expect(week).toEqual(['Closed', 'Open all day', 'Open all day', 'Closed', 'Closed', 'Closed', 'Closed'])
+})
+
+describe('start', () => {
+  function start (configOverrides) {
+    jest.useFakeTimers()
+    const module = Object.create(definition)
+    module.name = 'MMM-OpeningHours'
+    module.identifier = 'module_1'
+    module.defaults = definition.defaults
+    module.config = { ...definition.defaults, ...configOverrides }
+    module.translate = key => key
+    module.sendSocketNotification = jest.fn()
+    module.start()
+    jest.useRealTimers()
+    return module
+  }
+
+  test('Google places need an API key', () => {
+    const module = start({ places: ['abc', { name: 'Own', hours: '24/7' }] })
+    expect(module.failure).toBe('NO_API_KEY_PROVIDED')
+    expect(module.sendSocketNotification).not.toHaveBeenCalled()
+  })
+
+  test('own hours and OpenStreetMap places work without an API key', () => {
+    const module = start({ places: [{ name: 'Own', hours: '24/7' }, { osm: 'node/1' }] })
+    expect(module.failure).toBeUndefined()
+    expect(module.sendSocketNotification).toHaveBeenCalledWith('SETUP', expect.objectContaining({ identifier: 'module_1' }))
+  })
+
+  test('no places is reported', () => {
+    expect(start({ places: [], googleApiKey: 'KEY' }).failure).toBe('NO_PLACES_PROVIDED')
+  })
+})

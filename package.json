@@ -1,6 +1,6 @@
 {
   "name": "mmm-openinghours",
-  "description": "MagicMirror module that displays opening hours of places from the Google Places API.",
+  "description": "MagicMirror module that displays opening hours of places from the Google Places API, OpenStreetMap or your own config.",
   "license": "GPL-3.0",
   "repository": "https://github.com/Menturan/MMM-OpeningHours",
   "engines": {
@@ -26,6 +26,7 @@
       "isAlwaysOpen",
       "getOpeningState",
       "getTodaysIntervals",
+      "getWeekIntervals",
       "placeTime"
     ],
     "env": [

@@ -3,6 +3,7 @@ const fs = require('fs')
 const path = require('path')
 const util = require('./backendUtil')
 const placesApi = require('./placesApi')
+const osm = require('./osm')
 
 // Delays before retrying after a failed fetch. The last one repeats until a fetch succeeds.
 const RETRY_DELAYS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000]
@@ -86,6 +87,41 @@ module.exports = NodeHelper.create({
       })
   },
 
+  // One entry of config.places as a place in the internal shape (see placesApi.js).
+  loadPlace: async function (config, entry, index) {
+    const type = util.placeType(entry)
+    if (type === 'google') return this.fetchPlace(config, util.getPlaceId(entry))
+    const place = type === 'osm'
+      ? await osm.fetchOsmPlace(entry.osm, message => this.log(message))
+      : this.customPlace(entry, index)
+    if (type === 'osm' && entry.name) place.alias = entry.name
+    if (typeof entry.utcOffsetMinutes === 'number') place.utc_offset_minutes = entry.utcOffsetMinutes
+    return place
+  },
+
+  // A place whose hours are written in the config. Never fails: unusable hours show as N/A.
+  customPlace: function (entry, index) {
+    const name = entry.name === undefined ? 'Place ' + (index + 1) : String(entry.name)
+    let periods
+    if (typeof entry.hours === 'string') {
+      try {
+        periods = osm.parseOpeningHours(entry.hours)
+      } catch (error) {
+        this.log(name + ': ', error.message)
+      }
+    } else if (entry.opening_hours && Array.isArray(entry.opening_hours.periods)) {
+      periods = entry.opening_hours.periods
+    } else {
+      this.log(name + ': ', 'no "hours" or "opening_hours.periods" in config.')
+    }
+    return {
+      place_id: util.placeKey(entry, index),
+      name,
+      utc_offset_minutes: undefined,
+      opening_hours: periods === undefined ? undefined : { periods }
+    }
+  },
+
   fetchPlace: function (config, placeId) {
     const fetchPlace = config.useLegacyApi ? placesApi.fetchPlaceLegacy : placesApi.fetchPlaceNew
     return fetchPlace(placeId, config.googleApiKey, config.language)
@@ -104,9 +140,9 @@ module.exports = NodeHelper.create({
       this.log('Using mock data.')
       result = this.readMockPlaces(config)
     } else {
-      this.log('Fetching opening hours from Google Places API ' + (config.useLegacyApi ? '(Legacy)' : '(New)'))
-      const placeIds = config.places.map(util.getPlaceId)
-      const settled = await Promise.allSettled(placeIds.map(id => this.fetchPlace(config, id)))
+      this.log('Fetching opening hours.')
+      const placeIds = config.places.map(util.placeKey)
+      const settled = await Promise.allSettled(config.places.map((entry, index) => this.loadPlace(config, entry, index)))
       // The instance was replaced (new config) while this fetch was running. Drop the result.
       if (this.instances[instance.identifier] !== instance) return
 
@@ -117,14 +153,16 @@ module.exports = NodeHelper.create({
         const cached = this.cachedPlace(instance, placeIds[index])
         if (cached) return cached
         // Otherwise keep the row so the user can see which place failed. The frontend shows it as N/A.
-        return { place_id: placeIds[index], name: placeIds[index], opening_hours: undefined, error: true }
+        const entry = config.places[index]
+        const name = util.placeType(entry) === 'osm' && entry.name ? entry.name : placeIds[index]
+        return { place_id: placeIds[index], name, opening_hours: undefined, error: true }
       })
       const failed = settled.some(outcome => outcome.status === 'rejected')
       this.scheduleRetry(instance, failed)
 
       if (result.length > 0 && result.every(p => p.error)) {
         const reason = settled.find(outcome => outcome.status === 'rejected').reason
-        instance.failure = 'Google Places API: ' + (reason && reason.message)
+        instance.failure = String(reason && reason.message)
         this.send(instance, 'SERVICE_FAILURE', { message: instance.failure })
         return
       }

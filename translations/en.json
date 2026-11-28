@@ -13,5 +13,6 @@
   "ALWAYS_OPEN": "Always open",
   "TOMORROW": "tomorrow",
   "TODAY": "Today",
-  "ALL_CLOSED": "Everything is closed"
+  "ALL_CLOSED": "Everything is closed",
+  "ALL_DAY": "Open all day"
 }

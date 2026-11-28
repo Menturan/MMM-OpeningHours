@@ -17,6 +17,7 @@ Module.register('MMM-OpeningHours', {
     styling: {
       showTimeUntil: false,
       showTodaysHours: false, // Add a row with all of today's opening hours.
+      showWeek: false, // List the hours for today and the six days after it.
       closingSoonMinutes: 30, // Mark a place as closing soon this many minutes before it closes. 0 turns it off.
       textAlign: 'center',
       size: 'small'
@@ -51,11 +52,14 @@ Module.register('MMM-OpeningHours', {
     this.debugLog('Config: ', { ...this.config, googleApiKey: this.config.googleApiKey ? '***' : this.config.googleApiKey })
     this.loaded = false
     moment.locale(this.config.language)
-    if (this.config.googleApiKey === undefined || this.config.googleApiKey === '') {
-      this.failure = this.translate('NO_API_KEY_PROVIDED')
-      this.loaded = true
-    } else if (this.config.places.length === 0) {
+    // Only Google places ('id' or ['id', 'Alias']) need a key. OpenStreetMap places and own hours are objects.
+    const needsApiKey = !this.config.mockData &&
+      this.config.places.some(place => place === null || typeof place !== 'object' || Array.isArray(place))
+    if (this.config.places.length === 0 && !this.config.mockData) {
       this.failure = this.translate('NO_PLACES_PROVIDED')
+      this.loaded = true
+    } else if (needsApiKey && (this.config.googleApiKey === undefined || this.config.googleApiKey === '')) {
+      this.failure = this.translate('NO_API_KEY_PROVIDED')
       this.loaded = true
     } else {
       // Send config to helper and initiate an update. The identifier keeps several instances apart.
@@ -196,6 +200,21 @@ Module.register('MMM-OpeningHours', {
       todayCell.textContent = this.translate('TODAY') + ': ' + (today.length === 0
         ? this.translate('CLOSED').toLowerCase()
         : today.map(i => i.open.format(timeFormat) + '–' + i.close.format(timeFormat)).join(', '))
+    }
+
+    // The coming week, one row per day, e.g. "Mon 09:00–12:00, 13:00–18:00"
+    if (this.config.styling.showWeek) {
+      const week = getWeekIntervals(place.opening_hours.periods, currentTime, place.utc_offset_minutes) || []
+      week.forEach((day, index) => {
+        const weekRow = openCellTable.insertRow()
+        weekRow.className = 'xsmall MMM-OpeningHours-week ' + (index === 0 ? 'MMM-OpeningHours-week-today' : 'dimmed')
+        weekRow.insertCell().textContent = day.day.format('ddd')
+        weekRow.insertCell().textContent = day.allDay
+          ? this.translate('ALL_DAY')
+          : day.intervals.length === 0
+            ? this.translate('CLOSED')
+            : day.intervals.map(i => i.open.format(timeFormat) + '–' + i.close.format(timeFormat)).join(', ')
+      })
     }
 
     openCell.appendChild(openCellTable)
