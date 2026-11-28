@@ -14,7 +14,7 @@ MagicMirror module that displays places' opening hours. The hours can come from 
 
 OpenStreetMap places and own hours in one list, without a Google API key:
 
-![OpenStreetMap places and own hours](screenshots/sources.png)
+<img src="screenshots/sources.png" alt="OpenStreetMap places and own hours" width="308">
 
 ```js
 places: [
@@ -30,7 +30,7 @@ styling: { textAlign: "left" }
 
 The week view, `styling: { showWeek: true }`:
 
-![Week view](screenshots/week.png)
+<img src="screenshots/week.png" alt="Week view" width="332">
 
 ## Step by step
 
